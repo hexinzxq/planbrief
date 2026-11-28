@@ -1,0 +1,146 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>planbrief · 审一份计划</title>
+<style>
+  :root {
+    --bg: #f7f8fa; --panel: #ffffff; --text: #1a1d23; --muted: #5b6472;
+    --line: #d5dae2; --accent: #2f6fed; --warn: #b45309;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text);
+         font: 16px/1.65 -apple-system, "PingFang SC", "Noto Sans SC", system-ui, sans-serif; }
+  header { padding: 20px 24px 8px; max-width: 860px; margin: 0 auto; }
+  h1 { font-size: 20px; margin: 0 0 4px; }
+  .meta { color: var(--muted); font-size: 13px; }
+  main { max-width: 860px; margin: 0 auto; padding: 12px 24px 120px; }
+  section { margin: 28px 0 8px; color: var(--muted); font-size: 13px;
+            letter-spacing: .04em; text-transform: uppercase; }
+  .block { background: var(--panel); border: 1px solid var(--line); border-radius: 10px;
+           padding: 14px 16px; margin: 10px 0; }
+  .block h2 { font-size: 17px; margin: 0; }
+  .block pre { margin: 0; overflow-x: auto; font-size: 14px; }
+  .block blockquote { margin: 0; padding-left: 12px; border-left: 3px solid var(--line); color: var(--muted); }
+  .block ul { margin: 0; padding-left: 22px; }
+  .notes { margin-top: 10px; }
+  .note { background: #eef3ff; border-left: 3px solid var(--accent); padding: 6px 10px;
+          margin: 6px 0; border-radius: 0 6px 6px 0; font-size: 14px; }
+  textarea { width: 100%; min-height: 44px; margin-top: 8px; padding: 8px 10px; font: inherit;
+             font-size: 14px; border: 1px solid var(--line); border-radius: 8px; resize: vertical; }
+  textarea:focus-visible, button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  button { font: inherit; font-size: 14px; padding: 6px 12px; margin-top: 6px;
+           border: 1px solid var(--line); background: var(--panel); border-radius: 8px; cursor: pointer; }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .bar { position: fixed; left: 0; right: 0; bottom: 0; background: var(--panel);
+         border-top: 1px solid var(--line); padding: 10px 24px; display: flex; gap: 10px;
+         align-items: center; justify-content: center; }
+  #count { color: var(--muted); font-size: 14px; }
+  dialog { border: 1px solid var(--line); border-radius: 12px; max-width: 720px; width: 90%; }
+  dialog pre { white-space: pre-wrap; font-size: 14px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>审这份计划，逐段留意见</h1>
+  <div class="meta" id="meta">正在读取…</div>
+</header>
+<main id="plan" aria-live="polite"></main>
+<div class="bar">
+  <span id="count"></span>
+  <button class="primary" id="brief">看反馈 / 复制</button>
+</div>
+<dialog id="dlg"><pre id="briefText"></pre>
+  <form method="dialog"><button>关闭</button></form>
+</dialog>
+<script>
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g,
+  (c) => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c]));
+const plan = document.getElementById("plan");
+const meta = document.getElementById("meta");
+const count = document.getElementById("count");
+let state = { blocks: [] };
+
+function body(block) {
+  if (block.kind === "code") return `<pre>${esc(block.text)}</pre>`;
+  if (block.kind === "list") {
+    const items = block.text.split("\n").map((line) =>
+      `<li>${esc(line.replace(/^\s*(?:[-*+]|\d+[.)])\s+/, ""))}</li>`).join("");
+    return `<ul>${items}</ul>`;
+  }
+  if (block.kind === "quote") {
+    return `<blockquote>${esc(block.text.replace(/^\s*>\s?/gm, ""))}</blockquote>`;
+  }
+  return `<p>${esc(block.text)}</p>`;
+}
+
+function draw() {
+  let section = null;
+  const html = [];
+  for (const block of state.blocks) {
+    if (block.level === 1) continue;
+    if (block.level === 2 || (block.section && block.section !== section)) {
+      section = block.section;
+      html.push(`<section>${esc(section)}</section>`);
+    }
+    const notes = (block.notes || []).map((n) => `<div class="note">${esc(n)}</div>`).join("");
+    html.push(`<div class="block" data-id="${esc(block.id)}">
+      ${block.kind === "heading" ? `<h2>${esc(block.text)}</h2>` : body(block)}
+      <div class="notes">${notes}</div>
+      <textarea rows="1" placeholder="在这一段留一句意见（⌘/Ctrl+Enter 保存）"></textarea>
+      <button>保存意见</button>
+    </div>`);
+  }
+  plan.innerHTML = html.join("");
+}
+
+async function load() {
+  const data = await (await fetch("/api/plan")).json();
+  state = data;
+  meta.textContent = `${data.source} · ${data.blocks.length} 段`;
+  draw();
+  refreshCount();
+}
+
+function refreshCount() {
+  const n = state.blocks.reduce((sum, b) => sum + (b.notes || []).length, 0);
+  count.textContent = n ? `${n} 条意见` : "还没有意见";
+}
+
+async function save(blockId, text) {
+  const res = await fetch("/api/notes", {method: "POST",
+    headers: {"Content-Type": "application/json"},
+    body: JSON.stringify({block: blockId, text})});
+  const data = await res.json();
+  if (!res.ok) { alert(data.error || "保存失败"); return; }
+  state = data;
+  draw();
+  refreshCount();
+}
+
+plan.addEventListener("click", (event) => {
+  const button = event.target.closest("button");
+  if (!button) return;
+  const block = button.closest(".block");
+  const text = block.querySelector("textarea").value;
+  save(block.dataset.id, text);
+});
+
+plan.addEventListener("keydown", (event) => {
+  if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
+    const text = event.target.value;
+    save(event.target.closest(".block").dataset.id, text);
+  }
+});
+
+document.getElementById("brief").addEventListener("click", async () => {
+  const text = await (await fetch("/api/brief")).text();
+  document.getElementById("briefText").textContent = text;
+  document.getElementById("dlg").showModal();
+});
+
+load().catch((error) => { meta.textContent = `读不了：${error.message}`; });
+</script>
+</body>
+</html>

@@ -1,0 +1,141 @@
+"""Serve one plan as a page and take notes on it.
+
+Notes live in this process and optionally on disk: nothing leaves the machine,
+because the whole point of reviewing a plan before the agent runs is that the
+plan is the most sensitive document you have.
+"""
+from __future__ import annotations
+
+import json
+import threading
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from urllib.parse import urlparse
+
+from . import brief
+from .blocks import Block
+
+INDEX = Path(__file__).parent / "static" / "index.html"
+
+
+def payload(blocks: list[Block], source: str) -> dict:
+    return {"source": source, "blocks": [{"id": b.id, "kind": b.kind, "text": b.text,
+                                          "section": b.section, "level": b.level,
+                                          "label": b.label,
+                                          "notes": list(b.notes)} for b in blocks]}
+
+
+class Store:
+    def __init__(self, blocks: list[Block], path: Path | None = None) -> None:
+        self.blocks = blocks
+        self.by_id = {block.id: block for block in blocks}
+        self.path = path
+        self.lock = threading.Lock()
+        if path and path.exists():
+            self._load(path)
+
+    def _load(self, path: Path) -> None:
+        try:
+            saved = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError):
+            return
+        for block_id, notes in saved.items():
+            block = self.by_id.get(block_id)
+            if block and isinstance(notes, list):
+                block.notes = [str(note) for note in notes]
+
+    def add(self, block_id: str, note: str) -> bool:
+        block = self.by_id.get(block_id)
+        note = note.strip()
+        if not block or not note:
+            return False
+        with self.lock:
+            block.notes.append(note)
+            self._save()
+        return True
+
+    def _save(self) -> None:
+        if not self.path:
+            return
+        data = {block.id: block.notes for block in self.blocks if block.notes}
+        self.path.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
+
+
+def make_handler(store: Store, source: str):
+    class Handler(BaseHTTPRequestHandler):
+        def _send(self, status: int, body: bytes, kind: str) -> None:
+            self.send_response(status)
+            self.send_header("Content-Type", kind)
+            self.send_header("Content-Length", str(len(body)))
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            self.wfile.write(body)
+
+        def _json(self, status: int, data: dict) -> None:
+            self._send(status, json.dumps(data, ensure_ascii=False).encode(), "application/json; charset=utf-8")
+
+        def do_GET(self) -> None:
+            path = urlparse(self.path).path
+            if path in ("/", "/index.html"):
+                try:
+                    body = INDEX.read_bytes()
+                except OSError:
+                    self._json(500, {"error": "the installed package has no page "
+                                              "(planbrief/static/index.html) — reinstall planbrief"})
+                    return
+                self._send(200, body, "text/html; charset=utf-8")
+                return
+            if path == "/api/plan":
+                self._json(200, payload(store.blocks, source))
+                return
+            if path == "/api/brief":
+                text = brief.render(store.blocks, source)
+                self._send(200, text.encode(), "text/markdown; charset=utf-8")
+                return
+            self._json(404, {"error": f"no such path: {path}"})
+
+        def do_POST(self) -> None:
+            if urlparse(self.path).path != "/api/notes":
+                self._json(404, {"error": "no such path"})
+                return
+            length = int(self.headers.get("Content-Length") or 0)
+            raw = self.rfile.read(length) if length else b"{}"
+            try:
+                data = json.loads(raw or b"{}")
+            except json.JSONDecodeError:
+                self._json(400, {"error": "the body must be JSON"})
+                return
+            block_id = str(data.get("block") or "")
+            note = str(data.get("text") or "")
+            # A note with no block would be a note nobody can read again.
+            if not block_id:
+                self._json(400, {"error": "give the note a block id"})
+                return
+            if block_id not in store.by_id:
+                self._json(404, {"error": f"no such block: {block_id}"})
+                return
+            if not note.strip():
+                self._json(400, {"error": "an empty note is not a note"})
+                return
+            store.add(block_id, note)
+            self._json(200, payload(store.blocks, source))
+    return Handler
+
+
+def url_for(host: str, port: int) -> str:
+    shown = "127.0.0.1" if host in {"0.0.0.0", "::", ""} else host
+    return f"http://{shown}:{port}/"
+
+
+def serve(store: Store, source: str, host: str = "127.0.0.1", port: int = 8766) -> None:
+    httpd = ThreadingHTTPServer((host, port), make_handler(store, source))
+    bound = httpd.server_address[1]
+    note = ("  (all interfaces — other machines use this port on this machine's address)"
+            if host in {"0.0.0.0", "::", ""} else "")
+    print(f"planbrief  {url_for(host, bound)}  (ctrl-c to stop){note}", flush=True)
+    try:
+        httpd.serve_forever()
+    except KeyboardInterrupt:
+        pass
+    finally:
+        httpd.server_close()

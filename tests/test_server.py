@@ -1,0 +1,80 @@
+import json
+import threading
+import unittest
+import urllib.error
+import urllib.request
+from http.server import ThreadingHTTPServer
+
+from planbrief.blocks import parse
+from planbrief.server import Store, make_handler, url_for
+
+
+class ServerTests(unittest.TestCase):
+    def setUp(self):
+        self.store = Store(parse("# Doc\n\n## 方案\n\n换成 FTS5。\n"))
+        self.httpd = ThreadingHTTPServer(("127.0.0.1", 0), make_handler(self.store, "plan.md"))
+        self.thread = threading.Thread(target=self.httpd.serve_forever, daemon=True)
+        self.thread.start()
+        self.base = f"http://127.0.0.1:{self.httpd.server_address[1]}"
+
+    def tearDown(self):
+        self.httpd.shutdown()
+        self.httpd.server_close()
+
+    def get(self, path):
+        return urllib.request.urlopen(self.base + path, timeout=5)
+
+    def test_the_page_carries_the_ids_the_api_uses(self):
+        body = self.get("/").read().decode()
+        self.assertIn("/api/plan", body)
+        self.assertIn("/api/brief", body)
+
+    def test_the_plan_lists_blocks_with_notes(self):
+        data = json.loads(self.get("/api/plan").read())
+        self.assertEqual(data["source"], "plan.md")
+        self.assertTrue(data["blocks"])
+        self.assertIn("notes", data["blocks"][0])
+
+    def test_a_note_is_stored_on_its_block(self):
+        block_id = json.loads(self.get("/api/plan").read())["blocks"][-1]["id"]
+        request = urllib.request.Request(self.base + "/api/notes",
+                                         data=json.dumps({"block": block_id, "text": "分词怎么办"}).encode(),
+                                         headers={"Content-Type": "application/json"})
+        data = json.loads(urllib.request.urlopen(request, timeout=5).read())
+        block = [b for b in data["blocks"] if b["id"] == block_id][0]
+        self.assertEqual(block["notes"], ["分词怎么办"])
+
+    def test_a_note_without_its_block_is_refused(self):
+        request = urllib.request.Request(self.base + "/api/notes",
+                                         data=json.dumps({"text": "无主意见"}).encode(),
+                                         headers={"Content-Type": "application/json"})
+        with self.assertRaises(urllib.error.HTTPError) as caught:
+            urllib.request.urlopen(request, timeout=5)
+        self.assertEqual(caught.exception.code, 400)
+
+    def test_an_unknown_block_is_a_404(self):
+        request = urllib.request.Request(self.base + "/api/notes",
+                                         data=json.dumps({"block": "nope-1", "text": "x"}).encode(),
+                                         headers={"Content-Type": "application/json"})
+        with self.assertRaises(urllib.error.HTTPError) as caught:
+            urllib.request.urlopen(request, timeout=5)
+        self.assertEqual(caught.exception.code, 404)
+
+    def test_the_brief_is_markdown_of_the_notes(self):
+        block_id = json.loads(self.get("/api/plan").read())["blocks"][-1]["id"]
+        request = urllib.request.Request(self.base + "/api/notes",
+                                         data=json.dumps({"block": block_id, "text": "先量再换"}).encode(),
+                                         headers={"Content-Type": "application/json"})
+        urllib.request.urlopen(request, timeout=5).read()
+        text = self.get("/api/brief").read().decode()
+        self.assertIn("- 先量再换", text)
+
+    def test_unknown_paths_are_json_404(self):
+        with self.assertRaises(urllib.error.HTTPError) as caught:
+            self.get("/nope")
+        self.assertEqual(caught.exception.code, 404)
+        self.assertIn("error", json.loads(caught.exception.read()))
+
+    def test_a_wildcard_host_gets_a_url_a_browser_can_open(self):
+        self.assertEqual(url_for("0.0.0.0", 8766), "http://127.0.0.1:8766/")
+        self.assertEqual(url_for("192.168.1.5", 9000), "http://192.168.1.5:9000/")
