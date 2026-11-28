@@ -30,6 +30,13 @@ CREATE VIRTUAL TABLE search USING fts5(body);
 
 
 class ParseTests(unittest.TestCase):
+    def test_an_indented_line_continues_its_list_item(self):
+        blocks = parse("## 方案\n\n- 第一点\n  继续说明\n- 第二点\n")
+        lists = [block for block in blocks if block.kind == "list"]
+        self.assertEqual(len(lists), 1)
+        self.assertIn("继续说明", lists[0].text)
+        self.assertIn("第二点", lists[0].text)
+
     def test_headings_become_blocks_with_levels(self):
         blocks = parse("# A\n\n## B\n\ntext\n")
         heads = [block for block in blocks if block.kind == "heading"]

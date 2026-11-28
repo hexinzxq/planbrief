@@ -91,6 +91,12 @@ def parse(markdown: str) -> list[Block]:
                 kind = "list"
             buffer.append(line)
             continue
+        # A wrapped list item continues on an indented line. Treating it as a new
+        # paragraph split one point into two blocks, so a note landed on "  继续
+        # 说明" alone and the brief quoted a fragment.
+        if kind == "list" and line[:1].isspace():
+            buffer.append(line)
+            continue
         if not line.strip():
             close()
             continue
