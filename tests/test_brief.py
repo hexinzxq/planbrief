@@ -5,6 +5,13 @@ from planbrief.blocks import parse
 
 
 class BriefTests(unittest.TestCase):
+    def test_the_count_is_notes_not_blocks(self):
+        blocks = parse("# Doc\n\n一段正文。\n")
+        target = [block for block in blocks if block.kind == "paragraph"][0]
+        target.notes.extend(["第一句", "第二句"])
+        text = brief.render(blocks, "")
+        self.assertIn("共 2 处意见，落在 1 段上", text)
+
     def test_no_notes_says_so(self):
         text = brief.render(parse("# A\n\ntext\n"))
         self.assertIn("没有意见", text)

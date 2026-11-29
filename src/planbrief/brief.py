@@ -12,7 +12,8 @@ def render(blocks: list[Block], source: str = "") -> str:
     if not noted:
         lines.append("\n没有意见。")
         return "\n".join(lines) + "\n"
-    lines.append(f"\n共 {len(noted)} 处意见。\n")
+    total = sum(len(block.notes) for block in noted)
+    lines.append(f"\n共 {total} 处意见，落在 {len(noted)} 段上。\n")
     for block in noted:
         where = f"「{block.section}」" if block.section and block.kind != "heading" else ""
         lines.append(f"## {where}{block.label}")
