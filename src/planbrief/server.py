@@ -28,12 +28,14 @@ def payload(blocks: list[Block], source: str, warning: str = "") -> dict:
 
 
 class Store:
-    def __init__(self, blocks: list[Block], path: Path | None = None) -> None:
+    def __init__(self, blocks: list[Block], path: Path | None = None, source: str = "") -> None:
         self.blocks = blocks
         self.by_id = {block.id: block for block in blocks}
         self.path = path
+        self.source = source
         self.lock = threading.Lock()
         self.save_error = ""
+        self.load_error = ""
         if path and path.exists():
             self._load(path)
 
@@ -42,10 +44,20 @@ class Store:
             saved = json.loads(path.read_text(encoding="utf-8"))
         except (OSError, json.JSONDecodeError):
             return
-        for block_id, notes in saved.items():
+        if not isinstance(saved, dict):
+            return
+        notes = saved.get("notes") if isinstance(saved.get("notes"), dict) else saved
+        came_from = saved.get("source") if isinstance(saved, dict) else None
+        # The ids only say where a block sits ("paragraph-2-1"), not which plan
+        # it is: notes taken on another plan line up on the same ids and quietly
+        # answer sentences this plan never wrote.
+        if came_from and self.source and came_from != self.source:
+            self.load_error = (f"这份笔记是从 {came_from} 存下的，现在审的是 {self.source}："
+                               f"段号对得上不代表是同一段，建议换个 --save")
+        for block_id, value in notes.items():
             block = self.by_id.get(block_id)
-            if block and isinstance(notes, list):
-                block.notes = [str(note) for note in notes]
+            if block and isinstance(value, list):
+                block.notes = [str(note) for note in value]
 
     def add(self, block_id: str, note: str) -> bool:
         block = self.by_id.get(block_id)
@@ -60,7 +72,8 @@ class Store:
     def _save(self) -> None:
         if not self.path:
             return
-        data = {block.id: block.notes for block in self.blocks if block.notes}
+        data = {"source": self.source,
+                "notes": {block.id: block.notes for block in self.blocks if block.notes}}
         # A --save path that cannot be written used to raise inside the request
         # thread: the browser saw the connection drop and the note was gone with
         # no word. Keep the note in memory and say the file did not take it.
@@ -98,7 +111,7 @@ def make_handler(store: Store, source: str):
                 self._send(200, body, "text/html; charset=utf-8")
                 return
             if path == "/api/plan":
-                self._json(200, payload(store.blocks, source))
+                self._json(200, payload(store.blocks, source, store.load_error))
                 return
             if path == "/api/brief":
                 text = brief.render(store.blocks, source)

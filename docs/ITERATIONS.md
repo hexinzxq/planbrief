@@ -37,3 +37,9 @@
 - **改了什么**：`Store._save()` 捕获 `OSError`（顺带 `mkdir -p` 父目录），失败时记下 `save_error` 并在 stderr 说一句；`payload()` 多一个 `warning` 字段，`/api/notes` 回 200 时带上；页面加一行 `#warn`，保存后显示「笔记没能存到 …」。新增 1 条用例（`--save /no/such/dir/notes.json` 下 POST 必须 200、带 warning、笔记仍在）。
 - **为什么**：`--save` 指到写不了的路径时，`write_text` 在请求线程里抛 `FileNotFoundError`——浏览器看到连接被掐断，笔记其实已经进了内存，但**页面上一个字都没说**；下次打开笔记全没了还以为是自己的问题。
 - **验证**：27 个测试全过（HEAD 26）；同样的场景现在回 200 + 页面顶部一行「笔记没能存到 /no/such/dir/notes.json：No such file or directory」。
+
+## 2026-11-29 #5 另一个计划的笔记会悄悄贴到这份计划上
+
+- **改了什么**：`--save` 文件改成 `{"source": "a.md", "notes": {…}}`（旧格式纯 notes 映射仍能读）；`Store` 记下当前 source，载入的 source 与当前计划不同时 `load_error` 说明「这份笔记是从 a.md 存下的，现在审的是 b.md」；`/api/plan` 带 `warning`、页面显示、`--brief` 时打到 stderr。新增 2 条用例（存盘带 source、跨计划要给提示）。
+- **为什么**：块 id 只说明「第几节第几段」，不说明是哪份计划。拿上一份 `--save` 去审新计划时，`paragraph-2-1` 照样命中——**笔记落在别人写的句子上，反馈里引用的是这句计划根本没写过的话**，而且一声不响。
+- **验证**：29 个测试全过（HEAD 27）；跨计划打开时页面顶部与 stderr 都有那句提示，同计划重开仍正常带出笔记。

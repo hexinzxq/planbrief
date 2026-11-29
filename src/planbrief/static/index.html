@@ -101,6 +101,9 @@ function draw() {
 async function load() {
   const data = await (await fetch("/api/plan")).json();
   state = data;
+  const loaded = document.getElementById("warn");
+  loaded.hidden = !data.warning;
+  loaded.textContent = data.warning || "";
   meta.textContent = `${data.source} · ${data.blocks.length} 段`;
   draw();
   refreshCount();

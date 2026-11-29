@@ -37,7 +37,9 @@ def main(argv: list[str] | None = None) -> int:
     if not blocks:
         print(f"planbrief: {path} has no headings, paragraphs or lists — is it empty?", file=sys.stderr)
         return 2
-    store = Store(blocks, Path(args.save) if args.save else None)
+    store = Store(blocks, Path(args.save) if args.save else None, source=args.plan)
+    if store.load_error:
+        print(f"planbrief: {store.load_error}", file=sys.stderr)
     if args.brief:
         print(brief.render(store.blocks, str(path)), end="")
         return 0

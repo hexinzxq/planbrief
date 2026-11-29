@@ -24,6 +24,26 @@ class ServerTests(unittest.TestCase):
     def get(self, path):
         return urllib.request.urlopen(self.base + path, timeout=5)
 
+    def test_saved_notes_carry_the_plan_they_belong_to(self):
+        from pathlib import Path as _Path
+        import tempfile
+        saved = _Path(tempfile.mkdtemp()) / "notes.json"
+        store = Store(parse("# Doc\n\ntext\n"), saved, source="a.md")
+        store.add(store.blocks[-1].id, "先量再换")
+        data = json.loads(saved.read_text())
+        self.assertEqual(data["source"], "a.md")
+        self.assertIn("notes", data)
+
+    def test_notes_saved_on_another_plan_say_so(self):
+        from pathlib import Path as _Path
+        import tempfile
+        saved = _Path(tempfile.mkdtemp()) / "notes.json"
+        first = Store(parse("# Doc\n\ntext\n"), saved, source="a.md")
+        first.add(first.blocks[-1].id, "先量再换")
+        second = Store(parse("# Doc\n\ntext\n"), saved, source="b.md")
+        self.assertIn("a.md", second.load_error)
+        self.assertIn("b.md", second.load_error)
+
     def test_a_save_path_that_cannot_be_written_still_takes_the_note(self):
         from pathlib import Path as _Path
         import tempfile
