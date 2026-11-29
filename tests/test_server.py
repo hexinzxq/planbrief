@@ -24,6 +24,14 @@ class ServerTests(unittest.TestCase):
     def get(self, path):
         return urllib.request.urlopen(self.base + path, timeout=5)
 
+    def test_a_json_array_body_is_a_400_not_a_dropped_connection(self):
+        request = urllib.request.Request(self.base + "/api/notes", data=b"[]",
+                                         headers={"Content-Type": "application/json"})
+        with self.assertRaises(urllib.error.HTTPError) as caught:
+            urllib.request.urlopen(request, timeout=5)
+        self.assertEqual(caught.exception.code, 400)
+        self.assertIn("JSON object", json.loads(caught.exception.read())["error"])
+
     def test_the_page_carries_the_ids_the_api_uses(self):
         body = self.get("/").read().decode()
         self.assertIn("/api/plan", body)

@@ -105,6 +105,11 @@ def make_handler(store: Store, source: str):
             except json.JSONDecodeError:
                 self._json(400, {"error": "the body must be JSON"})
                 return
+            # `[]` parses as JSON and then blows up on `.get`, closing the
+            # connection with no response: say what the body should be instead.
+            if not isinstance(data, dict):
+                self._json(400, {"error": "the body must be a JSON object: {\"block\": …, \"text\": …}"})
+                return
             block_id = str(data.get("block") or "")
             note = str(data.get("text") or "")
             # A note with no block would be a note nobody can read again.
