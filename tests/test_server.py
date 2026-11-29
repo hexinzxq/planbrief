@@ -24,6 +24,28 @@ class ServerTests(unittest.TestCase):
     def get(self, path):
         return urllib.request.urlopen(self.base + path, timeout=5)
 
+    def test_a_save_path_that_cannot_be_written_still_takes_the_note(self):
+        from pathlib import Path as _Path
+        import tempfile
+        broken = _Path(tempfile.mkdtemp()) / "notes" / "x.json"
+        store = Store(parse("# Doc\n\ntext\n"), broken)
+        store.path = _Path("/no/such/dir/notes.json")
+        httpd = ThreadingHTTPServer(("127.0.0.1", 0), make_handler(store, "p.md"))
+        threading.Thread(target=httpd.serve_forever, daemon=True).start()
+        try:
+            base = f"http://127.0.0.1:{httpd.server_address[1]}"
+            block_id = json.loads(urllib.request.urlopen(base + "/api/plan", timeout=5).read())["blocks"][-1]["id"]
+            request = urllib.request.Request(base + "/api/notes",
+                                             data=json.dumps({"block": block_id, "text": "留一句"}).encode(),
+                                             headers={"Content-Type": "application/json"})
+            data = json.loads(urllib.request.urlopen(request, timeout=5).read())
+            self.assertIn("没能存到", data["warning"])
+            block = [b for b in data["blocks"] if b["id"] == block_id][0]
+            self.assertEqual(block["notes"], ["留一句"])
+        finally:
+            httpd.shutdown()
+            httpd.server_close()
+
     def test_a_json_array_body_is_a_400_not_a_dropped_connection(self):
         request = urllib.request.Request(self.base + "/api/notes", data=b"[]",
                                          headers={"Content-Type": "application/json"})

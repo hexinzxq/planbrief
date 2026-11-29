@@ -7,6 +7,7 @@ plan is the most sensitive document you have.
 from __future__ import annotations
 
 import json
+import sys
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -18,8 +19,9 @@ from .blocks import Block
 INDEX = Path(__file__).parent / "static" / "index.html"
 
 
-def payload(blocks: list[Block], source: str) -> dict:
-    return {"source": source, "blocks": [{"id": b.id, "kind": b.kind, "text": b.text,
+def payload(blocks: list[Block], source: str, warning: str = "") -> dict:
+    return {"source": source, "warning": warning,
+            "blocks": [{"id": b.id, "kind": b.kind, "text": b.text,
                                           "section": b.section, "level": b.level,
                                           "label": b.label,
                                           "notes": list(b.notes)} for b in blocks]}
@@ -31,6 +33,7 @@ class Store:
         self.by_id = {block.id: block for block in blocks}
         self.path = path
         self.lock = threading.Lock()
+        self.save_error = ""
         if path and path.exists():
             self._load(path)
 
@@ -58,7 +61,16 @@ class Store:
         if not self.path:
             return
         data = {block.id: block.notes for block in self.blocks if block.notes}
-        self.path.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
+        # A --save path that cannot be written used to raise inside the request
+        # thread: the browser saw the connection drop and the note was gone with
+        # no word. Keep the note in memory and say the file did not take it.
+        try:
+            self.path.parent.mkdir(parents=True, exist_ok=True)
+            self.path.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
+            self.save_error = ""
+        except OSError as error:
+            self.save_error = f"笔记没能存到 {self.path}：{error}"
+            print(f"planbrief: {self.save_error}", file=sys.stderr, flush=True)
 
 
 def make_handler(store: Store, source: str):
@@ -123,7 +135,7 @@ def make_handler(store: Store, source: str):
                 self._json(400, {"error": "an empty note is not a note"})
                 return
             store.add(block_id, note)
-            self._json(200, payload(store.blocks, source))
+            self._json(200, payload(store.blocks, source, store.save_error))
     return Handler
 
 

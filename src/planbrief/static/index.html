@@ -15,6 +15,8 @@
   header { padding: 20px 24px 8px; max-width: 860px; margin: 0 auto; }
   h1 { font-size: 20px; margin: 0 0 4px; }
   .meta { color: var(--muted); font-size: 13px; }
+  .warn { margin: 18px 0 0; padding: 10px 12px; border-radius: 6px; font-size: 14px;
+          border: 1px solid var(--line); color: var(--text); background: var(--surface); }
   main { max-width: 860px; margin: 0 auto; padding: 12px 24px 120px; }
   section { margin: 28px 0 8px; color: var(--muted); font-size: 13px;
             letter-spacing: .04em; text-transform: uppercase; }
@@ -47,6 +49,7 @@
   <div class="meta" id="meta">正在读取…</div>
 </header>
 <main id="plan" aria-live="polite"></main>
+<p class="warn" id="warn" hidden></p>
 <div class="bar">
   <span id="count"></span>
   <button class="primary" id="brief">看反馈 / 复制</button>
@@ -115,6 +118,9 @@ async function save(blockId, text) {
   const data = await res.json();
   if (!res.ok) { alert(data.error || "保存失败"); return; }
   state = data;
+  const warn = document.getElementById("warn");
+  warn.hidden = !data.warning;
+  warn.textContent = data.warning || "";
   draw();
   refreshCount();
 }
