@@ -5,6 +5,15 @@ from planbrief.blocks import parse
 
 
 class BriefTests(unittest.TestCase):
+    def test_a_long_quote_is_marked_as_cut(self):
+        blocks = parse("# P\n\n" + "这" * 200 + "\n")
+        target = [b for b in blocks if b.kind == "paragraph"][0]
+        target.notes.append("太长")
+        text = brief.render(blocks, "")
+        quote = [line for line in text.splitlines() if line.startswith("> ")][0]
+        self.assertTrue(quote.endswith("…"))
+        self.assertEqual(len(quote), 2 + 160 + 1)  # "> " + 160 chars + "…"
+
     def test_the_count_is_notes_not_blocks(self):
         blocks = parse("# Doc\n\n一段正文。\n")
         target = [block for block in blocks if block.kind == "paragraph"][0]
