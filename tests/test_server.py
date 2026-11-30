@@ -24,6 +24,12 @@ class ServerTests(unittest.TestCase):
     def get(self, path):
         return urllib.request.urlopen(self.base + path, timeout=5)
 
+    def test_the_same_note_twice_is_stored_once(self):
+        block_id = self.store.blocks[-1].id
+        self.assertTrue(self.store.add(block_id, "先量再换"))
+        self.assertTrue(self.store.add(block_id, "先量再换"))
+        self.assertEqual(self.store.blocks[-1].notes, ["先量再换"])
+
     def test_a_note_does_not_land_on_a_paragraph_that_changed(self):
         from pathlib import Path as _Path
         import tempfile

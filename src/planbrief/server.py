@@ -89,6 +89,10 @@ class Store:
         if not block or not note:
             return False
         with self.lock:
+            # ⌘Enter fires twice on a slow frame and the double-click lands two
+            # posts: the same sentence then sits in the brief twice.
+            if note in block.notes:
+                return True
             block.notes.append(note)
             self._save()
         return True
