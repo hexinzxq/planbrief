@@ -78,7 +78,20 @@ function body(block) {
   return `<p>${esc(block.text)}</p>`;
 }
 
+// Saving one note redraws every block, which used to throw away whatever the
+// other textareas held: type three notes, save the last one, the first two are
+// gone. Keep what is typed and put it back after the redraw.
+function drafts() {
+  const kept = {};
+  for (const box of plan.querySelectorAll(".block")) {
+    const value = box.querySelector("textarea").value;
+    if (value.trim()) kept[box.dataset.id] = value;
+  }
+  return kept;
+}
+
 function draw() {
+  const kept = drafts();
   let section = null;
   const html = [];
   for (const block of state.blocks) {
@@ -96,6 +109,10 @@ function draw() {
     </div>`);
   }
   plan.innerHTML = html.join("");
+  for (const box of plan.querySelectorAll(".block")) {
+    const value = kept[box.dataset.id];
+    if (value) box.querySelector("textarea").value = value;
+  }
 }
 
 async function load() {

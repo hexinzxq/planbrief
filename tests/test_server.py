@@ -24,6 +24,11 @@ class ServerTests(unittest.TestCase):
     def get(self, path):
         return urllib.request.urlopen(self.base + path, timeout=5)
 
+    def test_the_page_keeps_unsaved_notes_across_a_redraw(self):
+        body = self.get("/").read().decode()
+        self.assertIn("function drafts()", body)
+        self.assertIn("kept[box.dataset.id]", body)
+
     def test_saved_notes_carry_the_plan_they_belong_to(self):
         from pathlib import Path as _Path
         import tempfile
