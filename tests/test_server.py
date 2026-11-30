@@ -24,6 +24,24 @@ class ServerTests(unittest.TestCase):
     def get(self, path):
         return urllib.request.urlopen(self.base + path, timeout=5)
 
+    def test_a_corrupt_notes_file_is_reported_not_ignored(self):
+        from pathlib import Path as _Path
+        import tempfile
+        saved = _Path(tempfile.mkdtemp()) / "notes.json"
+        saved.write_text("{oops", encoding="utf-8")
+        store = Store(parse("# Doc\n\ntext\n"), saved, source="a.md")
+        self.assertIn("不是合法 JSON", store.load_error)
+        self.assertIn("notes.json", store.load_error)
+
+    def test_a_save_leaves_no_scratch_file_behind(self):
+        from pathlib import Path as _Path
+        import tempfile
+        saved = _Path(tempfile.mkdtemp()) / "notes.json"
+        store = Store(parse("# Doc\n\ntext\n"), saved, source="a.md")
+        store.add(store.blocks[-1].id, "先量再换")
+        self.assertEqual([p.name for p in saved.parent.iterdir()], ["notes.json"])
+        self.assertIn("先量再换", saved.read_text())
+
     def test_the_same_note_twice_is_stored_once(self):
         block_id = self.store.blocks[-1].id
         self.assertTrue(self.store.add(block_id, "先量再换"))

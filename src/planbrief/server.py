@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import sys
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -47,7 +48,14 @@ class Store:
     def _load(self, path: Path) -> None:
         try:
             saved = json.loads(path.read_text(encoding="utf-8"))
-        except (OSError, json.JSONDecodeError):
+        except OSError as error:
+            self.load_error = f"读不了笔记文件 {path.name}：{error}"
+            return
+        except json.JSONDecodeError as error:
+            # The file is rewritten on every note: a crash mid-write leaves half
+            # a JSON document, and skipping it silently loses every note.
+            self.load_error = (f"笔记文件 {path.name} 不是合法 JSON（可能是写到一半断掉了）："
+                               f"{error.msg} at line {error.lineno}")
             return
         if not isinstance(saved, dict):
             return
@@ -108,7 +116,12 @@ class Store:
         # no word. Keep the note in memory and say the file did not take it.
         try:
             self.path.parent.mkdir(parents=True, exist_ok=True)
-            self.path.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
+            # Write beside the real file and swap it in: a crash halfway through a
+            # truncating write leaves a corrupt notes file that the next run
+            # cannot read.
+            scratch = self.path.with_name(self.path.name + ".tmp")
+            scratch.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
+            os.replace(scratch, self.path)
             self.save_error = ""
         except OSError as error:
             self.save_error = f"笔记没能存到 {self.path}：{error}"
