@@ -24,6 +24,17 @@ class ServerTests(unittest.TestCase):
     def get(self, path):
         return urllib.request.urlopen(self.base + path, timeout=5)
 
+    def test_a_note_does_not_land_on_a_paragraph_that_changed(self):
+        from pathlib import Path as _Path
+        import tempfile
+        saved = _Path(tempfile.mkdtemp()) / "notes.json"
+        first = Store(parse("# Doc\n\n## 方案\n\n换成 FTS5。\n"), saved, source="a.md")
+        first.add(first.blocks[-1].id, "先量再换")
+        second = Store(parse("# Doc\n\n## 方案\n\n换成 Elasticsearch。\n"), saved, source="a.md")
+        own = [block for block in second.blocks if block.kind == "paragraph"][0]
+        self.assertEqual(own.notes, [])
+        self.assertIn("1 条笔记没有贴回来", second.load_error)
+
     def test_the_page_keeps_unsaved_notes_across_a_redraw(self):
         body = self.get("/").read().decode()
         self.assertIn("function drafts()", body)
@@ -37,7 +48,7 @@ class ServerTests(unittest.TestCase):
         store.add(store.blocks[-1].id, "先量再换")
         data = json.loads(saved.read_text())
         self.assertEqual(data["source"], "a.md")
-        self.assertIn("notes", data)
+        self.assertIn("sha", data["notes"][store.blocks[-1].id])
 
     def test_notes_saved_on_another_plan_say_so(self):
         from pathlib import Path as _Path

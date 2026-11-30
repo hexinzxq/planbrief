@@ -6,6 +6,7 @@ plan is the most sensitive document you have.
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import sys
 import threading
@@ -17,6 +18,10 @@ from . import brief
 from .blocks import Block
 
 INDEX = Path(__file__).parent / "static" / "index.html"
+
+
+def _sha(text: str) -> str:
+    return hashlib.sha1(text.encode("utf-8")).hexdigest()[:12]
 
 
 def payload(blocks: list[Block], source: str, warning: str = "") -> dict:
@@ -54,10 +59,29 @@ class Store:
         if came_from and self.source and came_from != self.source:
             self.load_error = (f"这份笔记是从 {came_from} 存下的，现在审的是 {self.source}："
                                f"段号对得上不代表是同一段，建议换个 --save")
+        moved = 0
         for block_id, value in notes.items():
             block = self.by_id.get(block_id)
-            if block and isinstance(value, list):
+            if not block:
+                moved += 1
+                continue
+            if isinstance(value, list):
                 block.notes = [str(note) for note in value]
+                continue
+            if not isinstance(value, dict):
+                continue
+            # The id says "second section, first paragraph". Edit the plan above
+            # it and a different paragraph owns that id: the note would answer a
+            # sentence it was never written about, without a word.
+            if value.get("sha") and value["sha"] != _sha(block.text):
+                moved += 1
+                continue
+            stored = value.get("notes")
+            if isinstance(stored, list):
+                block.notes = [str(note) for note in stored]
+        if moved and not self.load_error:
+            self.load_error = (f"{moved} 条笔记没有贴回来：段落文字或位置跟存笔记时不一样了"
+                               f"（计划改过就重新审一遍，笔记文件还在 {path.name}）")
 
     def add(self, block_id: str, note: str) -> bool:
         block = self.by_id.get(block_id)
@@ -73,7 +97,8 @@ class Store:
         if not self.path:
             return
         data = {"source": self.source,
-                "notes": {block.id: block.notes for block in self.blocks if block.notes}}
+                "notes": {block.id: {"sha": _sha(block.text), "notes": block.notes}
+                          for block in self.blocks if block.notes}}
         # A --save path that cannot be written used to raise inside the request
         # thread: the browser saw the connection drop and the note was gone with
         # no word. Keep the note in memory and say the file did not take it.
