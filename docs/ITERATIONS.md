@@ -49,3 +49,9 @@
 - **改了什么**：页面 `draw()` 先 `drafts()` 收集各段 textarea 里已输入未保存的内容，重画后按 `data-id` 放回去；新增 1 条用例（页面必须带 `function drafts()` 与 `kept[box.dataset.id]`，且 `drafts()` 调用发生在 `plan.innerHTML` 之前）。
 - **为什么**：`save()` 成功后 `state = data; draw()`，而 `draw()` 是整个 `plan.innerHTML = …` 重画——**在第二段写完、点了另一段的「保存意见」，第一段那几句话就没了**，没有任何提示。审阅时同时在几段上写意见是常态，丢字比慢更让人不想再用。
 - **验证**：30 个测试全过（HEAD 29）；页面逻辑核对过：`drafts()` 在 `innerHTML` 之前调用，重画后逐块恢复；保存后该段仍是自己输入的内容。
+
+## 2026-11-30 #2 `--brief --serve` 静悄悄只打印反馈
+
+- **改了什么**：`main()` 在解析参数后拦 `args.brief and args.serve`，打 `planbrief: --brief prints the feedback and exits, --serve opens the page; pick one`、exit 2；新增 1 条用例。
+- **为什么**：`--brief` 分支在 `serve()` 之前 `return 0`，所以 `--brief --serve` 打印完反馈就退出——**要页面的人什么都没得到，也没被告知**，只会以为页面打不开。
+- **验证**：31 个测试全过（HEAD 30）；同样的命令现在 exit 2 并给那句说明，单独 `--brief` / 单独 `--serve` 行为不变。

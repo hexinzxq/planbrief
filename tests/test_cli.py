@@ -14,6 +14,12 @@ class CliTests(unittest.TestCase):
         path.write_text(text, encoding="utf-8")
         return path
 
+    def test_brief_and_serve_together_are_refused(self):
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err):
+            self.assertEqual(main([str(self.plan()), "--brief", "--serve"]), 2)
+        self.assertIn("pick one", err.getvalue())
+
     def test_brief_prints_and_exits_zero(self):
         out = io.StringIO()
         with contextlib.redirect_stdout(out):

@@ -24,6 +24,12 @@ def main(argv: list[str] | None = None) -> int:
     if not args.plan:
         print("planbrief: give me a plan file — markdown, one file", file=sys.stderr)
         return 2
+    # --brief prints and exits, --serve blocks on a page: asking for both used to
+    # print the brief and drop the page request on the floor.
+    if args.brief and args.serve:
+        print("planbrief: --brief prints the feedback and exits, --serve opens the page; pick one",
+              file=sys.stderr)
+        return 2
     if not 0 <= args.port <= 65535:
         print("planbrief: --port must be between 0 and 65535 (0 picks a free one)", file=sys.stderr)
         return 2
