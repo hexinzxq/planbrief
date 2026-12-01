@@ -52,6 +52,7 @@
 <p class="warn" id="warn" hidden></p>
 <div class="bar">
   <span id="count"></span>
+  <span id="dirty"></span>
   <button class="primary" id="brief">看反馈 / 复制</button>
 </div>
 <dialog id="dlg"><pre id="briefText"></pre>
@@ -129,6 +130,11 @@ async function load() {
 function refreshCount() {
   const n = state.blocks.reduce((sum, b) => sum + (b.notes || []).length, 0);
   count.textContent = n ? `${n} 条意见` : "还没有意见";
+  // The brief only carries saved notes: a draft sitting in a textarea would
+  // quietly be left out of the text that gets pasted to the agent.
+  const pending = Object.keys(drafts()).length;
+  document.getElementById("dirty").textContent =
+    pending ? `${pending} 段没保存（不会出现在反馈里）` : "";
 }
 
 async function save(blockId, text) {
@@ -144,6 +150,8 @@ async function save(blockId, text) {
   draw();
   refreshCount();
 }
+
+plan.addEventListener("input", refreshCount);
 
 plan.addEventListener("click", (event) => {
   const button = event.target.closest("button");

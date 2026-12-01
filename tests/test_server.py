@@ -24,6 +24,11 @@ class ServerTests(unittest.TestCase):
     def get(self, path):
         return urllib.request.urlopen(self.base + path, timeout=5)
 
+    def test_the_page_says_when_a_draft_is_not_in_the_brief(self):
+        body = self.get("/").read().decode()
+        self.assertIn('id="dirty"', body)
+        self.assertIn("不会出现在反馈里", body)
+
     def test_a_corrupt_notes_file_is_reported_not_ignored(self):
         from pathlib import Path as _Path
         import tempfile
