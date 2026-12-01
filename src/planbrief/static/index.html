@@ -59,7 +59,7 @@
   <button class="primary" id="brief">看反馈 / 复制</button>
 </div>
 <dialog id="dlg"><pre id="briefText"></pre>
-  <form method="dialog"><button>关闭</button></form>
+  <form method="dialog"><button type="button" id="copy">复制</button><button>关闭</button></form>
 </dialog>
 <script>
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g,
@@ -185,6 +185,29 @@ plan.addEventListener("keydown", (event) => {
     const text = event.target.value;
     save(event.target.closest(".block").dataset.id, text);
   }
+});
+
+// The button has always said "看反馈 / 复制"; until now it only showed the text.
+// Keep the text selected as a fallback for browsers without the clipboard API.
+async function copyBrief() {
+  const text = document.getElementById("briefText").textContent;
+  try {
+    await navigator.clipboard.writeText(text);
+  } catch (error) {
+    const area = document.createElement("textarea");
+    area.value = text;
+    document.body.appendChild(area);
+    area.select();
+    document.execCommand("copy");
+    area.remove();
+  }
+}
+
+document.getElementById("copy").addEventListener("click", async () => {
+  await copyBrief();
+  const button = document.getElementById("copy");
+  button.textContent = "已复制";
+  setTimeout(() => { button.textContent = "复制"; }, 1500);
 });
 
 document.getElementById("brief").addEventListener("click", async () => {

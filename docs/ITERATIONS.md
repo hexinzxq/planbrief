@@ -91,3 +91,9 @@
 - **改了什么**：`Store.remove(block_id, index)` + `DELETE /api/notes`（body `{block, index}`，index 越界 400、块不存在 404）；`--save` 随删除一起落盘；页面每条意见后加一个 `×`（`class="drop"`、`data-index`），点了就删并重画。新增 3 条用例（能删、越界 400、页面带删除按钮）。
 - **为什么**：意见一旦保存就写进每一份反馈——**打错一个字，唯一的出口是手改 notes.json**。一条错的意见跟着计划贴给 agent，比没留更糟。
 - **验证**：40 个测试全过（HEAD 37）；删掉第一条后第二条仍在，`--brief` 与页面都只剩剩下的那条，`--save` 文件同步。
+
+## 2026-12-01 #4 按钮写着「复制」，其实什么都没复制
+
+- **改了什么**：反馈弹窗里加 `#copy` 按钮，`copyBrief()` 先 `navigator.clipboard.writeText`，失败则退回临时 textarea + `execCommand("copy")`；点完按钮文字变「已复制」1.5 秒；新增 1 条用例（页面必须带 `id="copy"`、`navigator.clipboard`、`execCommand`）。
+- **为什么**：主按钮从第一天起就叫「看反馈 / 复制」，但代码里只有 `showModal()`——**点完只能自己用鼠标去拖选那段 pre**，手机上几乎没法选；一个写着复制的按钮不复制，比没有这个按钮更让人火。
+- **验证**：41 个测试全过（HEAD 40）；页面逻辑核对：复制走 clipboard API，失败有兜底，不会因为缺 API 静默什么都不发生。

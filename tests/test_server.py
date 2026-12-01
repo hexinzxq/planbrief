@@ -24,6 +24,12 @@ class ServerTests(unittest.TestCase):
     def get(self, path):
         return urllib.request.urlopen(self.base + path, timeout=5)
 
+    def test_the_dialog_can_copy_the_brief(self):
+        body = self.get("/").read().decode()
+        self.assertIn('id="copy"', body)
+        self.assertIn("navigator.clipboard", body)
+        self.assertIn("execCommand", body)
+
     def test_a_note_can_be_deleted(self):
         block_id = self.store.blocks[-1].id
         self.store.add(block_id, "写错了")
