@@ -143,6 +143,10 @@ async function save(blockId, text) {
     body: JSON.stringify({block: blockId, text})});
   const data = await res.json();
   if (!res.ok) { alert(data.error || "保存失败"); return; }
+  // Clear the box that was just saved before the redraw grabs drafts: keeping
+  // it would show the sentence as "still unsaved" right after saving it.
+  const box = plan.querySelector(`.block[data-id="${CSS.escape(blockId)}"] textarea`);
+  if (box) box.value = "";
   state = data;
   const warn = document.getElementById("warn");
   warn.hidden = !data.warning;

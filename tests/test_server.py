@@ -24,6 +24,11 @@ class ServerTests(unittest.TestCase):
     def get(self, path):
         return urllib.request.urlopen(self.base + path, timeout=5)
 
+    def test_the_page_clears_a_box_once_its_note_is_saved(self):
+        body = self.get("/").read().decode()
+        self.assertIn("CSS.escape(blockId)", body)
+        self.assertIn("if (box) box.value =", body)
+
     def test_the_page_says_when_a_draft_is_not_in_the_brief(self):
         body = self.get("/").read().decode()
         self.assertIn('id="dirty"', body)
