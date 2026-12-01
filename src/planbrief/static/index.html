@@ -15,6 +15,9 @@
   header { padding: 20px 24px 8px; max-width: 860px; margin: 0 auto; }
   h1 { font-size: 20px; margin: 0 0 4px; }
   .meta { color: var(--muted); font-size: 13px; }
+  .note .drop { border: 0; background: none; color: var(--muted); padding: 0 4px;
+                font-size: 15px; line-height: 1; cursor: pointer; }
+  .note .drop:hover { color: var(--text); }
   .warn { margin: 18px 0 0; padding: 10px 12px; border-radius: 6px; font-size: 14px;
           border: 1px solid var(--line); color: var(--text); background: var(--surface); }
   main { max-width: 860px; margin: 0 auto; padding: 12px 24px 120px; }
@@ -101,7 +104,8 @@ function draw() {
       section = block.section;
       html.push(`<section>${esc(section)}</section>`);
     }
-    const notes = (block.notes || []).map((n) => `<div class="note">${esc(n)}</div>`).join("");
+    const notes = (block.notes || []).map((n, i) =>
+      `<div class="note">${esc(n)}<button class="drop" data-index="${i}" title="删除这条意见" aria-label="删除这条意见">×</button></div>`).join("");
     html.push(`<div class="block" data-id="${esc(block.id)}">
       ${block.kind === "heading" ? `<h2>${esc(block.text)}</h2>` : body(block)}
       <div class="notes">${notes}</div>
@@ -157,10 +161,21 @@ async function save(blockId, text) {
 
 plan.addEventListener("input", refreshCount);
 
-plan.addEventListener("click", (event) => {
+plan.addEventListener("click", async (event) => {
   const button = event.target.closest("button");
   if (!button) return;
   const block = button.closest(".block");
+  if (button.classList.contains("drop")) {
+    const res = await fetch("/api/notes", {method: "DELETE",
+      headers: {"Content-Type": "application/json"},
+      body: JSON.stringify({block: block.dataset.id, index: Number(button.dataset.index)})});
+    const data = await res.json();
+    if (!res.ok) { alert(data.error || "删除失败"); return; }
+    state = data;
+    draw();
+    refreshCount();
+    return;
+  }
   const text = block.querySelector("textarea").value;
   save(block.dataset.id, text);
 });

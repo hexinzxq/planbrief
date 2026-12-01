@@ -91,6 +91,19 @@ class Store:
             self.load_error = (f"{moved} 条笔记没有贴回来：段落文字或位置跟存笔记时不一样了"
                                f"（计划改过就重新审一遍，笔记文件还在 {path.name}）")
 
+    def remove(self, block_id: str, index: int) -> bool:
+        block = self.by_id.get(block_id)
+        if not block:
+            return False
+        with self.lock:
+            # A note with a typo otherwise follows the plan into every brief it
+            # is pasted into: the only way out was hand-editing the save file.
+            if not 0 <= index < len(block.notes):
+                return False
+            block.notes.pop(index)
+            self._save()
+        return True
+
     def add(self, block_id: str, note: str) -> bool:
         block = self.by_id.get(block_id)
         note = note.strip()
@@ -190,6 +203,33 @@ def make_handler(store: Store, source: str):
                 self._json(400, {"error": "an empty note is not a note"})
                 return
             store.add(block_id, note)
+            self._json(200, payload(store.blocks, source, store.save_error))
+
+        def do_DELETE(self) -> None:
+            if urlparse(self.path).path != "/api/notes":
+                self._json(404, {"error": "no such path"})
+                return
+            length = int(self.headers.get("Content-Length") or 0)
+            raw = self.rfile.read(length) if length else b"{}"
+            try:
+                data = json.loads(raw or b"{}")
+            except json.JSONDecodeError:
+                self._json(400, {"error": "the body must be JSON"})
+                return
+            if not isinstance(data, dict):
+                self._json(400, {"error": "the body must be a JSON object: {\"block\": …, \"index\": …}"})
+                return
+            block_id = str(data.get("block") or "")
+            index = data.get("index")
+            if block_id not in store.by_id:
+                self._json(404, {"error": f"no such block: {block_id}"})
+                return
+            if not isinstance(index, int):
+                self._json(400, {"error": "give the index of the note to delete"})
+                return
+            if not store.remove(block_id, index):
+                self._json(400, {"error": f"no note at index {index}"})
+                return
             self._json(200, payload(store.blocks, source, store.save_error))
     return Handler
 

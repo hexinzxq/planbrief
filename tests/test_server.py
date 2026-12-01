@@ -24,6 +24,31 @@ class ServerTests(unittest.TestCase):
     def get(self, path):
         return urllib.request.urlopen(self.base + path, timeout=5)
 
+    def test_a_note_can_be_deleted(self):
+        block_id = self.store.blocks[-1].id
+        self.store.add(block_id, "写错了")
+        self.store.add(block_id, "这句留着")
+        request = urllib.request.Request(self.base + "/api/notes",
+                                         data=json.dumps({"block": block_id, "index": 0}).encode(),
+                                         headers={"Content-Type": "application/json"}, method="DELETE")
+        data = json.loads(urllib.request.urlopen(request, timeout=5).read())
+        block = [b for b in data["blocks"] if b["id"] == block_id][0]
+        self.assertEqual(block["notes"], ["这句留着"])
+
+    def test_deleting_an_index_that_is_not_there_is_a_400(self):
+        block_id = self.store.blocks[-1].id
+        request = urllib.request.Request(self.base + "/api/notes",
+                                         data=json.dumps({"block": block_id, "index": 9}).encode(),
+                                         headers={"Content-Type": "application/json"}, method="DELETE")
+        with self.assertRaises(urllib.error.HTTPError) as caught:
+            urllib.request.urlopen(request, timeout=5)
+        self.assertEqual(caught.exception.code, 400)
+
+    def test_the_page_offers_a_delete_button_per_note(self):
+        body = self.get("/").read().decode()
+        self.assertIn('class="drop"', body)
+        self.assertIn('method: "DELETE"', body)
+
     def test_the_page_clears_a_box_once_its_note_is_saved(self):
         body = self.get("/").read().decode()
         self.assertIn("CSS.escape(blockId)", body)
