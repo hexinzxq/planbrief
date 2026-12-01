@@ -105,7 +105,7 @@ function draw() {
       html.push(`<section>${esc(section)}</section>`);
     }
     const notes = (block.notes || []).map((n, i) =>
-      `<div class="note">${esc(n)}<button class="drop" data-index="${i}" title="删除这条意见" aria-label="删除这条意见">×</button></div>`).join("");
+      `<div class="note">${esc(n)}<button class="drop" data-index="${i}" data-text="${esc(n)}" title="删除这条意见" aria-label="删除这条意见">×</button></div>`).join("");
     html.push(`<div class="block" data-id="${esc(block.id)}">
       ${block.kind === "heading" ? `<h2>${esc(block.text)}</h2>` : body(block)}
       <div class="notes">${notes}</div>
@@ -168,7 +168,8 @@ plan.addEventListener("click", async (event) => {
   if (button.classList.contains("drop")) {
     const res = await fetch("/api/notes", {method: "DELETE",
       headers: {"Content-Type": "application/json"},
-      body: JSON.stringify({block: block.dataset.id, index: Number(button.dataset.index)})});
+      body: JSON.stringify({block: block.dataset.id, index: Number(button.dataset.index),
+                            text: button.dataset.text})});
     const data = await res.json();
     if (!res.ok) { alert(data.error || "删除失败"); return; }
     state = data;

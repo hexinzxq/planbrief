@@ -91,7 +91,7 @@ class Store:
             self.load_error = (f"{moved} 条笔记没有贴回来：段落文字或位置跟存笔记时不一样了"
                                f"（计划改过就重新审一遍，笔记文件还在 {path.name}）")
 
-    def remove(self, block_id: str, index: int) -> bool:
+    def remove(self, block_id: str, index: int, text: str | None = None) -> bool:
         block = self.by_id.get(block_id)
         if not block:
             return False
@@ -100,6 +100,10 @@ class Store:
             # is pasted into: the only way out was hand-editing the save file.
             if not 0 <= index < len(block.notes):
                 return False
+            # Two tabs, one notes list: the index the other tab drew can point at
+            # a different note by the time the × is clicked.
+            if text is not None and block.notes[index] != text:
+                raise ValueError("stale")
             block.notes.pop(index)
             self._save()
         return True
@@ -227,7 +231,12 @@ def make_handler(store: Store, source: str):
             if not isinstance(index, int):
                 self._json(400, {"error": "give the index of the note to delete"})
                 return
-            if not store.remove(block_id, index):
+            try:
+                removed = store.remove(block_id, index, data.get("text"))
+            except ValueError:
+                self._json(409, {"error": "笔记已经变了，刷新页面再删一次"})
+                return
+            if not removed:
                 self._json(400, {"error": f"no note at index {index}"})
                 return
             self._json(200, payload(store.blocks, source, store.save_error))

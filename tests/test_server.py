@@ -24,6 +24,18 @@ class ServerTests(unittest.TestCase):
     def get(self, path):
         return urllib.request.urlopen(self.base + path, timeout=5)
 
+    def test_a_delete_from_a_stale_tab_does_not_remove_the_wrong_note(self):
+        block_id = self.store.blocks[-1].id
+        self.store.add(block_id, "第一条")
+        self.store.add(block_id, "第二条")
+        request = urllib.request.Request(self.base + "/api/notes",
+                                         data=json.dumps({"block": block_id, "index": 1, "text": "第一条"}).encode(),
+                                         headers={"Content-Type": "application/json"}, method="DELETE")
+        with self.assertRaises(urllib.error.HTTPError) as caught:
+            urllib.request.urlopen(request, timeout=5)
+        self.assertEqual(caught.exception.code, 409)
+        self.assertEqual(self.store.blocks[-1].notes, ["第一条", "第二条"])
+
     def test_the_dialog_can_copy_the_brief(self):
         body = self.get("/").read().decode()
         self.assertIn('id="copy"', body)
