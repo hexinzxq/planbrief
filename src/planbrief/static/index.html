@@ -126,7 +126,10 @@ async function load() {
   const loaded = document.getElementById("warn");
   loaded.hidden = !data.warning;
   loaded.textContent = data.warning || "";
-  meta.textContent = `${data.source} · ${data.blocks.length} 段`;
+  // headings have no box: counting them as "段" made a 6-block plan read like
+  // six things to review when only three had anywhere to type.
+  const writable = data.blocks.filter((block) => block.kind !== "heading").length;
+  meta.textContent = `${data.source} · ${writable} 处可留意见`;
   draw();
   refreshCount();
 }

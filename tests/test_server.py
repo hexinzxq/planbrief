@@ -24,6 +24,11 @@ class ServerTests(unittest.TestCase):
     def get(self, path):
         return urllib.request.urlopen(self.base + path, timeout=5)
 
+    def test_the_page_counts_the_blocks_that_take_a_note(self):
+        body = self.get("/").read().decode()
+        self.assertIn("可留意见", body)
+        self.assertNotIn("data.blocks.length} 段", body)
+
     def test_a_delete_from_a_stale_tab_does_not_remove_the_wrong_note(self):
         block_id = self.store.blocks[-1].id
         self.store.add(block_id, "第一条")
