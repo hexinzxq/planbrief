@@ -5,6 +5,12 @@ from planbrief.blocks import parse
 
 
 class BriefTests(unittest.TestCase):
+    def test_a_multi_line_note_stays_one_list_item(self):
+        blocks = parse("## 一\n\n一段。\n")
+        blocks[-1].notes.append("先补测试\n再改实现")
+        text = brief.render(blocks, "")
+        self.assertIn("- 先补测试\n  再改实现", text)
+
     def test_a_note_on_a_rule_does_not_quote_an_empty_line(self):
         blocks = parse("## A\n\n---\n")
         rule = [block for block in blocks if block.kind == "rule"][0]

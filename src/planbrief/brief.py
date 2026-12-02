@@ -25,6 +25,11 @@ def render(blocks: list[Block], source: str = "") -> str:
             lines.append(f"> {quote[:160]}{'…' if len(quote) > 160 else ''}")
         lines.append("")
         for note in block.notes:
-            lines.append(f"- {note}")
+            # A note is typed in a textarea, so it can be several lines. Without
+            # the indent Markdown ends the list item and the second line reads
+            # as a new paragraph outside the brief.
+            first, *rest = note.splitlines() or [""]
+            lines.append(f"- {first}")
+            lines.extend(f"  {line}" for line in rest)
         lines.append("")
     return "\n".join(lines).rstrip() + "\n"
