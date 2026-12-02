@@ -24,6 +24,34 @@ class ServerTests(unittest.TestCase):
     def get(self, path):
         return urllib.request.urlopen(self.base + path, timeout=5)
 
+    def test_a_note_that_did_not_reattach_is_not_deleted_by_the_next_save(self):
+        import tempfile
+        from pathlib import Path as P
+        from planbrief.server import Store, _sha
+
+        with tempfile.TemporaryDirectory() as where:
+            saved = P(where) / "notes.json"
+            saved.write_text(json.dumps({"source": "p.md",
+                                         "notes": {"paragraph-1-1": {"sha": "oldsha",
+                                                                     "notes": ["这句要改"]}}}),
+                             encoding="utf-8")
+            store = Store(parse("## 一\n\n换掉了的句子。\n"), saved, "p.md")
+            self.assertEqual(store.orphans[0]["notes"], ["这句要改"])
+            store.add(store.blocks[-1].id, "新意见")
+            again = json.loads(saved.read_text(encoding="utf-8"))
+            self.assertEqual(again["orphans"][0]["notes"], ["这句要改"])
+            self.assertEqual(again["notes"]["paragraph-1-1"]["notes"], ["新意见"])
+            # put the old sentence back: the kept note lines up again
+            back = Store(parse("## 一\n\n换掉了的句子。\n"), saved, "p.md")
+            self.assertEqual(back.orphans[0]["notes"], ["这句要改"])
+            saved.write_text(json.dumps({"source": "p.md",
+                                         "notes": {"paragraph-1-1": {
+                                             "sha": _sha("换掉了的句子。"), "notes": ["这句要改"]}}}),
+                             encoding="utf-8")
+            restored = Store(parse("## 一\n\n换掉了的句子。\n"), saved, "p.md")
+            self.assertEqual(restored.by_id["paragraph-1-1"].notes, ["这句要改"])
+            self.assertEqual(restored.orphans, [])
+
     def test_the_page_counts_the_blocks_that_take_a_note(self):
         body = self.get("/").read().decode()
         self.assertIn("可留意见", body)

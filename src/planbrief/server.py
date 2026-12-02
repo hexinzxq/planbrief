@@ -42,6 +42,9 @@ class Store:
         self.lock = threading.Lock()
         self.save_error = ""
         self.load_error = ""
+        # Notes whose block moved or vanished. They are kept so the next save
+        # does not silently delete them from the file.
+        self.orphans: list[dict] = []
         if path and path.exists():
             self._load(path)
 
@@ -67,11 +70,16 @@ class Store:
         if came_from and self.source and came_from != self.source:
             self.load_error = (f"这份笔记是从 {came_from} 存下的，现在审的是 {self.source}："
                                f"段号对得上不代表是同一段，建议换个 --save")
+        orphaned = saved.get("orphans") if isinstance(saved.get("orphans"), list) else []
+        for entry in orphaned:
+            if isinstance(entry, dict) and entry.get("notes"):
+                self.orphans.append(entry)
         moved = 0
         for block_id, value in notes.items():
             block = self.by_id.get(block_id)
             if not block:
                 moved += 1
+                self._orphan(block_id, value)
                 continue
             if isinstance(value, list):
                 block.notes = [str(note) for note in value]
@@ -83,13 +91,33 @@ class Store:
             # sentence it was never written about, without a word.
             if value.get("sha") and value["sha"] != _sha(block.text):
                 moved += 1
+                self._orphan(block_id, value)
                 continue
             stored = value.get("notes")
             if isinstance(stored, list):
                 block.notes = [str(note) for note in stored]
         if moved and not self.load_error:
             self.load_error = (f"{moved} 条笔记没有贴回来：段落文字或位置跟存笔记时不一样了"
-                               f"（计划改过就重新审一遍，笔记文件还在 {path.name}）")
+                               f"（它们原样留在 {path.name} 里；把那段改回去、或重跑一次就会贴回来）")
+        # An orphan whose block is back with the text it had reattaches here.
+        for entry in list(self.orphans):
+            block = self.by_id.get(str(entry.get("id")))
+            if not block or entry.get("sha") != _sha(block.text):
+                continue
+            block.notes = [str(note) for note in entry.get("notes") or []]
+            self.orphans.remove(entry)
+            moved -= 1
+
+    def _orphan(self, block_id: str, value) -> None:
+        if isinstance(value, list):
+            entry = {"id": block_id, "notes": [str(note) for note in value]}
+        elif isinstance(value, dict):
+            entry = {"id": block_id, "sha": value.get("sha", ""),
+                     "notes": [str(note) for note in value.get("notes") or []]}
+        else:
+            return
+        if entry["notes"]:
+            self.orphans.append(entry)
 
     def remove(self, block_id: str, index: int, text: str | None = None) -> bool:
         block = self.by_id.get(block_id)
@@ -128,6 +156,10 @@ class Store:
         data = {"source": self.source,
                 "notes": {block.id: {"sha": _sha(block.text), "notes": block.notes}
                           for block in self.blocks if block.notes}}
+        if self.orphans:
+            # Deleting them here was the real bug: the first note you add after
+            # editing the plan above a noted paragraph wiped that note for good.
+            data["orphans"] = self.orphans
         # A --save path that cannot be written used to raise inside the request
         # thread: the browser saw the connection drop and the note was gone with
         # no word. Keep the note in memory and say the file did not take it.
