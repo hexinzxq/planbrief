@@ -5,6 +5,14 @@ from planbrief.blocks import parse
 
 
 class BriefTests(unittest.TestCase):
+    def test_a_note_on_a_rule_does_not_quote_an_empty_line(self):
+        blocks = parse("## A\n\n---\n")
+        rule = [block for block in blocks if block.kind == "rule"][0]
+        rule.notes.append("分隔线不对劲")
+        text = brief.render(blocks, "")
+        self.assertIn("- 分隔线不对劲", text)
+        self.assertNotIn("> \n", text)
+
     def test_a_long_quote_is_marked_as_cut(self):
         blocks = parse("# P\n\n" + "这" * 200 + "\n")
         target = [b for b in blocks if b.kind == "paragraph"][0]

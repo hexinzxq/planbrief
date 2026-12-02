@@ -29,6 +29,10 @@ class Block:
     def label(self) -> str:
         if self.kind == "heading":
             return f"H{self.level} {self.text}"
+        if not self.text.strip():
+            # a horizontal rule has no words: `splitlines()[0]` on "" is an
+            # IndexError, and the page offers a note box on every block.
+            return "（分隔线）"
         first = self.text.splitlines()[0].strip()
         return first if len(first) <= 60 else first[:57] + "…"
 

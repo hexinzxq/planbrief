@@ -17,11 +17,12 @@ def render(blocks: list[Block], source: str = "") -> str:
     for block in noted:
         where = f"「{block.section}」" if block.section and block.kind != "heading" else ""
         lines.append(f"## {where}{block.label}")
-        lines.append("")
         # A quote cut at 160 columns without a mark reads as the whole sentence:
         # the agent then answers a sentence the plan never ended with.
-        quote = block.text.splitlines()[0]
-        lines.append(f"> {quote[:160]}{'…' if len(quote) > 160 else ''}")
+        quote = block.text.splitlines()[0] if block.text.strip() else ""
+        if quote.strip():
+            lines.append("")
+            lines.append(f"> {quote[:160]}{'…' if len(quote) > 160 else ''}")
         lines.append("")
         for note in block.notes:
             lines.append(f"- {note}")

@@ -30,6 +30,10 @@ CREATE VIRTUAL TABLE search USING fts5(body);
 
 
 class ParseTests(unittest.TestCase):
+    def test_a_rule_has_a_label_even_with_no_text(self):
+        rules = [block for block in parse("## A\n\n---\n") if block.kind == "rule"]
+        self.assertEqual(rules[0].label, "（分隔线）")
+
     def test_an_indented_line_continues_its_list_item(self):
         blocks = parse("## 方案\n\n- 第一点\n  继续说明\n- 第二点\n")
         lists = [block for block in blocks if block.kind == "list"]
